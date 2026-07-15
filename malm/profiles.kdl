@@ -1,0 +1,5 @@
+// Standalone use of the aerynos module. A host repo that vendors the bundle
+// writes its own `use "aerynos"` instead (see malm/modules/aerynos.kdl).
+profile "packaging" {
+    use "aerynos"
+}

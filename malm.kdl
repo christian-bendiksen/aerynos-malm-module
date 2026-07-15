@@ -1,0 +1,11 @@
+config target="~/.config" default-profile="packaging"
+
+meta name="aerynos-malm-module" author="Christian Bendiksen" homepage="https://github.com/christian-bendiksen/aerynos-malm-module" malm-version=">=0.3,<0.4"
+
+// This repo is really just a home for one portable module, laid out exactly
+// as a host repo would vendor it: the module at malm/modules/aerynos.kdl,
+// its assets at malm/templates/aerynos/. This thin config keeps the repo
+// independently applyable and doubles as the vendoring reference.
+include "malm/modules/aerynos.kdl"
+include "malm/profiles.kdl"
+include "~/.config/malm/aerynos-local.kdl" optional=#true

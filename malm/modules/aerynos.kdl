@@ -1,0 +1,90 @@
+// aerynos — a single, self-contained module that deploys the AerynOS
+// packaging prerequisites (https://aerynos.dev/packaging/workflow/prerequisites/):
+// the aeryn-setup/aeryn-doctor scripts, the upstream bash-helpers loader, the
+// git `gone` alias include, the boulder local-repo build profile, and the
+// fish bridge for the bash helpers.
+//
+// PORTABLE BY DESIGN, in the conventional two-piece layout: this file drops
+// into a host's `malm/modules/` next to its other modules, and the asset
+// tree drops into `malm/templates/aerynos/` next to its other template dirs.
+// Asset paths are repository-root-relative, while `include` resolves relative
+// to the including file, so vendoring in that layout needs no configuration.
+//
+// To vendor into another config:
+//   1. copy `modules/aerynos.kdl` (this file) into the host's modules dir;
+//   2. copy the `templates/aerynos/` asset tree into the host's templates dir;
+//   3. add `include "modules/aerynos.kdl"` to the host's modules index;
+//   4. `use "aerynos"` in a profile.
+//
+// Slotless on purpose: it fills no role a second provider could contest, so a
+// host never has to register a slot in its single `slots {}` block to use it.
+module "aerynos" {
+    inputs {
+        // Prefix for the deployed helper commands (aeryn-setup, aeryn-doctor).
+        input "command-prefix" type="string" default="aeryn"
+
+        // Recipes checkout the helpers, fish bridge, and setup script target.
+        input "recipes-root"    type="path"   default="~/repos/aerynos/recipes"
+        input "recipes-git-url" type="string" default="https://github.com/AerynOS/recipes"
+
+        // subuid/subgid ranges for boulder's build isolation.
+        input "root-subid-range" type="string" default="1000000-1065535"
+        input "user-subid-range" type="string" default="1065536-1131071"
+
+        // boulder local-repo build profile: filename + repositories block.
+        input "boulder-profile-name" type="string" default="local-x86_64"
+        input "arch"                 type="string" default="x86_64"
+        input "local-repo-index"     type="path"   default="~/.cache/local_repo/x86_64/stone.index"
+
+        input "upstream-name"        type="string" default="volatile"
+        input "upstream-description" type="string" default="AerynOS volatile stream"
+        input "upstream-base-uri"    type="string" default="https://cdn.aerynos.dev/"
+        input "upstream-channel"     type="string" default="main"
+        input "upstream-version"     type="string" default="stream/volatile"
+        input "upstream-priority"    type="int"    default=0
+
+        // Also used by aeryn-setup to register the repo with moss
+        // (`moss repo add`), keeping moss and boulder in sync.
+        input "local-name"        type="string" default="local"
+        input "local-description" type="string" default="Local repository"
+        input "local-priority"    type="int"    default=100
+    }
+
+    outputs {
+        // Bootstrap + read-only checks. Templated so `command-prefix` and the
+        // subid/recipes settings render into the scripts.
+        render (f)"~/.local/bin/{{command-prefix:text}}-setup" format="text" executable=#true validate="shell" {
+            @file "malm/templates/aerynos/bin/aeryn-setup.tpl" interpolate=#true
+        }
+        render (f)"~/.local/bin/{{command-prefix:text}}-doctor" format="text" executable=#true validate="shell" {
+            @file "malm/templates/aerynos/bin/aeryn-doctor.tpl" interpolate=#true
+        }
+
+        // Keep the upstream helpers in the recipes checkout while deploying a
+        // stable loader that follows a profile override of recipes-root.
+        render "~/.bashrc.d/90-aerynos-helpers.bash" format="text" validate="shell" {
+            @line (f)"if [ -f \"{{recipes-root:text}}/tools/helpers.bash\" ]; then"
+            @line (f)"    . \"{{recipes-root:text}}/tools/helpers.bash\""
+            @line "fi"
+        }
+
+        // git `gone` alias — inert until aeryn-setup adds it to include.path.
+        file "malm/templates/aerynos/git/aerynos.gitconfig" to="~/.config/git/aerynos.gitconfig"
+
+        // boulder build profile pairing upstream volatile with the local repo.
+        render (f)"~/.config/boulder/profile.d/{{boulder-profile-name:text}}.kdl" format="text" validate="kdl-v2" {
+            @file "malm/templates/aerynos/boulder/local-profile.kdl.tpl" interpolate=#true
+        }
+
+        // fish bridge: pass-through wrappers + native cd-helpers.
+        render "~/.config/fish/conf.d/aerynos.fish" format="text" {
+            @file "malm/templates/aerynos/fish/conf.d/aerynos.fish.tpl" interpolate=#true
+        }
+        render "~/.config/fish/functions/gotoaosrepo.fish" format="text" {
+            @file "malm/templates/aerynos/fish/functions/gotoaosrepo.fish.tpl" interpolate=#true
+        }
+        render "~/.config/fish/functions/chpkg.fish" format="text" {
+            @file "malm/templates/aerynos/fish/functions/chpkg.fish.tpl" interpolate=#true
+        }
+    }
+}
